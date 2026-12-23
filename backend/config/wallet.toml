@@ -1,0 +1,47 @@
+# Paper wallet, autonomous agent and parlay engine. All money is virtual ("paper units", P):
+# never linked to real money, a bank, or any betting account.
+
+[wallet]
+starting_balance = 500.0
+
+[agent]
+run_every_hours = 2
+pre_kickoff_minutes = [60, 15]     # extra runs before kick-off of matches with an eligible bet
+single_min_score = 55
+single_kelly_fraction = 0.25       # quarter Kelly on the conservative probability p - sigma
+max_single_pct = 0.05              # of current bankroll
+max_exposure_pct = 0.25            # of bankroll, across all pending bets
+min_stake = 1.0
+stop_loss_drawdown = 0.40          # pause when bankroll falls 40% below its all-time peak
+[agent.parlay_stake_pct]
+safe = 0.02
+medium = 0.01
+risky = 0.005
+
+[parlays]
+build_cron = "0 18 * * 5"          # Friday 18:00 in SCHEDULER_TIMEZONE (Asia/Kolkata by default)
+window_end_weekday = 0             # build for matches until Monday ...
+window_end_hour = 6                # ... 06:00 local
+candidate_pool = 14                # top legs (by score) considered when combining
+warning = "Parlays multiply the odds and the risk: one losing leg loses the whole bet, so results swing far more than singles. Paper trading only."
+
+[parlays.safe]
+min_score = 75
+min_p = 0.70
+min_legs = 2
+max_legs = 3
+min_combined_p = 0.40
+
+[parlays.medium]
+min_score = 60
+min_p = 0.50
+min_legs = 3
+max_legs = 4
+min_combined_p = 0.15
+
+[parlays.risky]
+min_score = 50
+min_p = 0.0
+min_legs = 4
+max_legs = 6
+min_combined_p = 0.0

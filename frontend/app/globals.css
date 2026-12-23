@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Monochrome theme: pure black base, near-black layered surfaces, white type.
+ * Tokens are RGB triplets so Tailwind can apply alpha (bg-ink/10, border-line ...).
+ * Meaning that used to rely on colour (won / lost, home / away, live) is carried by
+ * brightness, fill vs outline, dashes and labels instead.
+ */
+:root {
+  --bg: 0 0 0;
+  --surface: 10 10 10;
+  --raised: 24 24 24;
+  --line: 38 38 38;
+  --ink: 245 245 245;
+  --muted: 138 138 138;
+  --accent: 255 255 255;
+  --accent-ink: 0 0 0;
+  --live: 255 255 255;
+  --good: 255 255 255;
+  --warn: 170 170 170;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: rgb(var(--bg));
+  color: rgb(var(--ink));
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "tnum" 1, "ss01" 1;
+  letter-spacing: -0.005em;
+  /* A barely-there vignette keeps pure black from feeling flat. */
+  background-image: radial-gradient(1200px 500px at 50% -10%, rgb(255 255 255 / 0.05), transparent 70%);
+  background-attachment: fixed;
+}
+
+::selection {
+  background: rgb(var(--ink));
+  color: rgb(var(--bg));
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+* {
+  scrollbar-color: rgb(var(--line)) transparent;
+}
+
+:focus-visible {
+  outline: 2px solid rgb(var(--ink));
+  outline-offset: 2px;
+  border-radius: 6px;
+}

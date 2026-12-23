@@ -1,0 +1,201 @@
+{
+  "active": null,
+  "history": [
+    {
+      "at": "2026-12-05T11:14:59.346073+00:00",
+      "version": "elo25h40-dc0.003x0.6r0.05-w0.95",
+      "params": {
+        "elo_k": 25.0,
+        "elo_home": 40.0,
+        "elo_regression": 0.8,
+        "xi": 0.003,
+        "xg_weight": 0.6,
+        "l2": 0.05,
+        "dc_weight": 0.95
+      },
+      "candidate": {
+        "rps": 0.19975,
+        "log_loss": 0.97489
+      },
+      "baseline": {
+        "rps": 0.19957,
+        "log_loss": 0.9737
+      },
+      "window": {
+        "leagues": [
+          "E0"
+        ],
+        "test_seasons": 5
+      },
+      "passed": false,
+      "promoted": false
+    }
+  ],
+  "backtests": {
+    "E0": {
+      "at": "2026-12-05T12:21:49.027920+00:00",
+      "version": "elo20h65-dc0.0019x0.6r0.05-w0.6",
+      "test_seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+      ],
+      "n": 1900,
+      "blend": {
+        "rps": 0.19958,
+        "log_loss": 0.9737,
+        "brier": 0.57912,
+        "accuracy": 0.5421
+      },
+      "market": {
+        "rps": 0.19364,
+        "log_loss": 0.95574,
+        "brier": 0.56713
+      },
+      "blend_same_matches": {
+        "rps": 0.19958,
+        "log_loss": 0.9737,
+        "brier": 0.57912
+      }
+    },
+    "SP1": {
+      "at": "2026-12-05T12:21:51.088007+00:00",
+      "version": "elo20h65-dc0.0019x0.6r0.05-w0.6",
+      "test_seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+      ],
+      "n": 1900,
+      "blend": {
+        "rps": 0.19655,
+        "log_loss": 0.97961,
+        "brier": 0.58275,
+        "accuracy": 0.5316
+      },
+      "market": {
+        "rps": 0.19212,
+        "log_loss": 0.96538,
+        "brier": 0.57335
+      },
+      "blend_same_matches": {
+        "rps": 0.19655,
+        "log_loss": 0.97961,
+        "brier": 0.58275
+      }
+    },
+    "D1": {
+      "at": "2026-12-05T12:21:52.271381+00:00",
+      "version": "elo20h65-dc0.0019x0.6r0.05-w0.6",
+      "test_seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+      ],
+      "n": 1530,
+      "blend": {
+        "rps": 0.20225,
+        "log_loss": 0.99033,
+        "brier": 0.59034,
+        "accuracy": 0.5131
+      },
+      "market": {
+        "rps": 0.19663,
+        "log_loss": 0.97189,
+        "brier": 0.57715
+      },
+      "blend_same_matches": {
+        "rps": 0.20225,
+        "log_loss": 0.99033,
+        "brier": 0.59034
+      }
+    },
+    "I1": {
+      "at": "2026-12-05T12:21:53.644979+00:00",
+      "version": "elo20h65-dc0.0019x0.6r0.05-w0.6",
+      "test_seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+      ],
+      "n": 1900,
+      "blend": {
+        "rps": 0.19536,
+        "log_loss": 0.98333,
+        "brier": 0.58675,
+        "accuracy": 0.5332
+      },
+      "market": {
+        "rps": 0.19088,
+        "log_loss": 0.96824,
+        "brier": 0.57684
+      },
+      "blend_same_matches": {
+        "rps": 0.19536,
+        "log_loss": 0.98333,
+        "brier": 0.58675
+      }
+    },
+    "F1": {
+      "at": "2026-12-05T12:21:55.482324+00:00",
+      "version": "elo20h65-dc0.0019x0.6r0.05-w0.6",
+      "test_seasons": [
+        "2122",
+        "2223",
+        "2324",
+        "2425",
+        "2526"
+      ],
+      "n": 1678,
+      "blend": {
+        "rps": 0.20643,
+        "log_loss": 0.99949,
+        "brier": 0.59678,
+        "accuracy": 0.5197
+      },
+      "market": {
+        "rps": 0.20157,
+        "log_loss": 0.98347,
+        "brier": 0.58654
+      },
+      "blend_same_matches": {
+        "rps": 0.20643,
+        "log_loss": 0.99949,
+        "brier": 0.59678
+      }
+    },
+    "DEMO": {
+      "at": "2026-12-05T12:23:38.929426+00:00",
+      "version": "elo20h65-dc0.0019x0.6r0.05-w0.6",
+      "test_seasons": [
+        "2425",
+        "2526"
+      ],
+      "n": 1104,
+      "blend": {
+        "rps": 0.21906,
+        "log_loss": 1.03947,
+        "brier": 0.62489,
+        "accuracy": 0.4873
+      },
+      "market": {
+        "rps": 0.21584,
+        "log_loss": 1.0284,
+        "brier": 0.61762
+      },
+      "blend_same_matches": {
+        "rps": 0.21906,
+        "log_loss": 1.03947,
+        "brier": 0.62489
+      }
+    }
+  }
+}

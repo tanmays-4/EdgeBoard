@@ -1,0 +1,43 @@
+# Odds sources. Data only: EdgeBoard never places bets or connects to a betting account.
+
+[the_odds_api]
+# Each call costs (number of markets x number of regions) credits; the free plan has 500/month.
+regions = "eu"                 # "eu" includes Pinnacle, the sharp benchmark
+markets = "h2h,totals,spreads"
+# Cricket competitions are matched by team names across these keys.
+cricket_keys = ["cricket_ipl", "cricket_big_bash", "cricket_psl", "cricket_caribbean_premier_league",
+                "cricket_international_t20", "cricket_t20_world_cup"]
+# Provider competition id -> The Odds API sport key.
+[the_odds_api.sports]
+39 = "soccer_epl"
+40 = "soccer_efl_champ"
+140 = "soccer_spain_la_liga"
+78 = "soccer_germany_bundesliga"
+135 = "soccer_italy_serie_a"
+61 = "soccer_france_ligue_one"
+2 = "soccer_uefa_champs_league"
+3 = "soccer_uefa_europa_league"
+88 = "soccer_netherlands_eredivisie"
+94 = "soccer_portugal_primeira_liga"
+253 = "soccer_usa_mls"
+12 = "basketball_nba"          # API-Basketball NBA
+nba = "basketball_nba"         # balldontlie
+
+[polymarket]
+# Read-only public prices, used as an extra market-probability signal (never for betting).
+football_tag = "soccer"
+basketball_tag = "nba"
+min_liquidity = 500            # ignore thin markets (USD)
+
+[market]
+# Books treated as sharp: when one quotes a market, its Shin de-vigged price is the market probability;
+# otherwise the median of all books' de-vigged probabilities is used.
+sharp_books = ["pinnacle", "betfair_ex_eu", "betfair_ex_uk", "demo-sharp"]
+devig_method = "shin"
+
+# Pre-match polling cadence by time to kick-off; live matches every 60 s. All subject to the budget manager.
+[cadence]
+far_seconds = 1800             # more than 24 h away
+near_seconds = 600             # within 24 h
+final_hour_seconds = 120       # within the last hour (captures closing odds for CLV)
+live_seconds = 60

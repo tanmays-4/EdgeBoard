@@ -1,0 +1,97 @@
+# Data providers: limits, health rules, fallback order and job cadence.
+# API keys are NOT configured here; they come from .env (see .env.example).
+#
+# Fallback: for each sport and role, providers are tried in order. A provider is
+# skipped when it is disabled, has no key, its circuit breaker is open, it is out
+# of quota, or the budget manager is throttling that job. The demo provider is
+# never part of a chain: it is used only when no real provider for the sport is
+# configured (DEMO_MODE=auto) or always (DEMO_MODE=on).
+
+providers:
+  api-football:
+    enabled: true
+    key_env: API_FOOTBALL_KEY
+    rate_per_minute: 10
+    quota: {period: day, limit: 100}        # free tier; raise on a paid plan
+  api-basketball:
+    enabled: true
+    key_env: API_BASKETBALL_KEY             # falls back to API_FOOTBALL_KEY
+    rate_per_minute: 10
+    quota: {period: day, limit: 100}
+  balldontlie:
+    enabled: true                           # official NBA API (balldontlie.io), free key
+    key_env: BALLDONTLIE_API_KEY
+    rate_per_minute: 5                      # free tier limit
+  cricapi:
+    enabled: true
+    key_env: CRICAPI_KEY
+    rate_per_minute: 10
+    quota: {period: day, limit: 100}
+  the-odds-api:
+    enabled: true                           # bookmaker odds incl. Pinnacle (a call costs markets x regions credits)
+    key_env: ODDS_API_KEY
+    rate_per_minute: 30
+    quota: {period: month, limit: 500}      # free plan credits
+  polymarket:
+    enabled: true                           # public read-only prediction-market prices (no key)
+    rate_per_minute: 20
+  football-data:
+    enabled: true                           # football-data.co.uk season CSVs (public files)
+    rate_per_minute: 10
+  understat:
+    enabled: true                           # xG, best effort; models fall back when unavailable
+    rate_per_minute: 6
+    retries: 0
+  rss:
+    enabled: true
+    rate_per_minute: 30
+  google-news:
+    enabled: true
+    rate_per_minute: 10
+
+# Defaults for every provider unless overridden above.
+defaults:
+  timeout_seconds: 15
+  retries: 2                  # extra attempts on timeouts / 5xx, with exponential backoff
+  backoff_base_seconds: 0.5   # waits 0.5 s, 1 s, ... (+ up to 25% jitter)
+  breaker:
+    failure_threshold: 5      # consecutive failures before the circuit opens
+    cooldown_seconds: 60      # first open period; doubles on repeated trips
+    max_cooldown_seconds: 900
+
+sports:
+  football:
+    fixtures: [api-football]
+    live: [api-football]
+    centre: [api-football]
+  basketball:
+    fixtures: [api-basketball, balldontlie]
+    live: [api-basketball, balldontlie]
+    centre: [api-basketball]
+  cricket:
+    fixtures: [cricapi]
+    live: [cricapi]
+    centre: []
+
+news: [rss]
+
+# Scheduled jobs. `interval` is the fastest cadence; the budget manager stretches
+# it when a provider's quota cannot sustain that rate. `share` is the fraction of
+# a provider's background budget this job may use (shares per provider are
+# normalised over the jobs that call it).
+jobs:
+  fixtures_sync:   {interval_seconds: 21600, share: 0.15}   # every 6 h, next 7 days
+  live_scores:     {interval_seconds: 30,    share: 0.6}
+  live_events:     {interval_seconds: 30,    share: 0.25}
+  odds_prematch:   {interval_seconds: 120,   share: 0.75}   # per-match cadence 30 / 10 / 2 min (odds.toml)
+  odds_live:       {interval_seconds: 60,    share: 0.25}
+  value_refresh:   {interval_seconds: 300}
+  settlement:      {interval_seconds: 600}
+  agent:           {interval_seconds: 7200}                # every 2 h (+ pre-kick-off runs below)
+  agent_prekickoff: {interval_seconds: 300}
+  news:            {interval_seconds: 900}
+  news_prekickoff: {interval_seconds: 300}
+
+budget:
+  # Fraction of every quota held back for on-demand requests (people opening pages).
+  reserve_fraction: 0.15

@@ -1,0 +1,54 @@
+# Model settings. Tuned values are written by the backtest (`--promote`) into
+# config/model_registry.json; these are the defaults and search grids.
+
+# API-Football league id -> football-data.co.uk division code (history for fitting).
+[leagues]
+39 = "E0"    # Premier League
+40 = "E1"    # Championship
+140 = "SP1"  # La Liga
+78 = "D1"    # Bundesliga
+135 = "I1"   # Serie A
+61 = "F1"    # Ligue 1
+88 = "N1"    # Eredivisie
+94 = "P1"    # Primeira Liga
+179 = "SC0"  # Scottish Premiership
+# The fictional demo leagues share one synthetic history.
+"demo-showcase" = "DEMO"
+"demo-atlantic" = "DEMO"
+"demo-northern" = "DEMO"
+
+# Understat league slugs (xG), where Understat covers the division.
+[understat]
+E0 = "EPL"
+SP1 = "La_liga"
+D1 = "Bundesliga"
+I1 = "Serie_A"
+F1 = "Ligue_1"
+
+[elo]
+k = 20.0
+home_advantage = 65.0
+season_regression = 0.8     # carry 80% of (rating - 1500) into a new season
+initial = 1500.0
+promoted_rating = 1420.0    # start value for teams new to the league
+grid_k = [10.0, 15.0, 20.0, 25.0, 30.0, 40.0]
+grid_home = [40.0, 55.0, 65.0, 80.0, 95.0]
+
+[dixon_coles]
+xi = 0.0019                 # time decay per day: weight = exp(-xi * days_ago) (half-life ~1 year)
+xg_weight = 0.6             # target = w * xG(+proxy) + (1 - w) * goals for the Poisson part
+l2 = 0.05                   # ridge penalty on attack/defence (identifies the model, shrinks thin data)
+max_goals = 10              # score matrix 0..10 x 0..10
+train_days = 1100           # use roughly the last three seasons
+bootstrap = 200             # resamples stored per fit
+sigma_samples = 100         # resamples used per prediction for sigma (enough for a stable sd)
+grid_xi = [0.0, 0.001, 0.0019, 0.003]
+grid_xg_weight = [0.0, 0.3, 0.6, 0.9]
+
+[blend]
+# 1X2 = w * Dixon-Coles + (1 - w) * Elo, tuned in the backtest.
+dc_weight = 0.6
+
+[schedule]
+# Nightly: refresh the current season's results, refit every league, recompute upcoming predictions.
+refit_cron = "30 3 * * *"

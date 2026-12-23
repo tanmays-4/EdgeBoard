@@ -1,0 +1,17 @@
+# Runtime dependencies.
+fastapi>=0.115,<1
+uvicorn[standard]>=0.32
+sqlalchemy[asyncio]>=2.0.36,<2.2
+aiosqlite>=0.20
+asyncpg>=0.30          # only used when DATABASE_URL points at Postgres
+pydantic>=2.10,<3
+pydantic-settings>=2.6
+apscheduler>=3.10,<4
+httpx>=0.27
+tzdata>=2024.1
+feedparser>=6.0
+pyyaml>=6.0
+numpy>=2.0
+scipy>=1.13
+scikit-learn>=1.5        # isotonic calibration
+lightgbm>=4.3            # gradient-boosted 1X2 model (needs libgomp1 in the image)

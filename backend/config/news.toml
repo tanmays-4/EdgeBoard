@@ -1,0 +1,77 @@
+# News sources, team aliases and tag keywords. Edit freely; read at startup.
+
+# General feeds per sport (public RSS). Each article is matched to teams by name/alias.
+[[feeds.football]]
+name = "BBC Sport"
+url = "https://feeds.bbci.co.uk/sport/football/rss.xml"
+
+[[feeds.football]]
+name = "ESPN"
+url = "https://www.espn.com/espn/rss/soccer/news"
+
+[[feeds.basketball]]
+name = "ESPN"
+url = "https://www.espn.com/espn/rss/nba/news"
+
+[[feeds.basketball]]
+name = "BBC Sport"
+url = "https://feeds.bbci.co.uk/sport/basketball/rss.xml"
+
+[[feeds.cricket]]
+name = "BBC Sport"
+url = "https://feeds.bbci.co.uk/sport/cricket/rss.xml"
+
+[[feeds.cricket]]
+name = "ESPNcricinfo"
+url = "https://www.espncricinfo.com/rss/content/story/feeds/0.xml"
+
+# Per-team search feed (Google News RSS). {query} is URL-encoded by the app.
+[google_news]
+enabled = true
+url = "https://news.google.com/rss/search?q={query}&hl=en-GB&gl=GB&ceid=GB:en"
+# Max team queries per scheduled run (each is one request).
+max_teams_per_run = 30
+
+# Extra names a team is known by. Keys are the provider's team name.
+[aliases]
+"Manchester United" = ["Man Utd", "Man United"]
+"Manchester City" = ["Man City"]
+"Tottenham" = ["Spurs", "Tottenham Hotspur"]
+"Wolves" = ["Wolverhampton", "Wolverhampton Wanderers"]
+"Newcastle" = ["Newcastle United"]
+"West Ham" = ["West Ham United"]
+"Brighton" = ["Brighton & Hove Albion", "Brighton and Hove Albion"]
+"Nottingham Forest" = ["Forest", "Nott'm Forest"]
+"Paris Saint Germain" = ["PSG", "Paris Saint-Germain"]
+"Barcelona" = ["Barca", "Barça"]
+"Bayern München" = ["Bayern Munich", "Bayern"]
+"Inter" = ["Inter Milan", "Internazionale"]
+"AC Milan" = ["Milan"]
+"Atletico Madrid" = ["Atlético Madrid", "Atletico", "Atleti"]
+"Borussia Dortmund" = ["Dortmund", "BVB"]
+"Bayer Leverkusen" = ["Leverkusen"]
+"Los Angeles Lakers" = ["Lakers"]
+"Golden State Warriors" = ["Warriors"]
+"Boston Celtics" = ["Celtics"]
+
+# Derived aliases that are too generic to match on their own.
+[matching]
+stop_aliases = ["united", "city", "real", "athletic", "sporting", "national", "union", "town",
+                "county", "club", "olympic", "olympique", "racing", "the", "fc"]
+
+# Tag keywords (regular expressions, case-insensitive, matched on word boundaries).
+# An article can carry several tags; it is "other" when none match.
+[tags]
+injury = ["injur(?:y|ies|ed)", "hamstring", "knee", "ankle", "calf", "groin", "acl", "fracture",
+          "ruled out", "sidelined", "knock", "setback", "surgery", "strain", "concussion",
+          "fitness (?:doubt|concern|test)", "out for (?:the season|weeks|months)"]
+suspension = ["suspen(?:ded|sion)", "banned", "ban", "red card", "sent off", "disciplinary",
+              "misses? .{0,20}through suspension"]
+lineup = ["line-?ups?", "starting (?:xi|eleven|line-?up)", "team news", "predicted xi",
+          "confirmed (?:xi|team)", "benched", "rotation", "starts? on the bench"]
+transfer = ["transfers?", "sign(?:s|ed|ings?)?", "loan", "bid", "release clause", "joins",
+            "contract extension", "fee", "gossip", "linked with", "swoop", "move for", "in talks", "target"]
+# Manager *changes*, not every story that quotes a manager.
+manager = ["sacked", "appoint(?:s|ed|ment)?", "interim (?:manager|boss|head coach|coach)",
+           "(?:new|next) (?:manager|boss|head coach)", "resign(?:s|ed|ation)?", "dismissed",
+           "parted company", "under pressure", "managerial", "(?:manager|coach)(?:ial)? (?:search|vacancy|job)"]
