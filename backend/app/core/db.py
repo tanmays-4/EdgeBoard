@@ -86,22 +86,48 @@ def _reset_changed_disposables(conn) -> None:
 
 
 async def create_all() -> None:
-    """Create all tables (lightweight alternative to migrations for this project).
+    """Create missing tables at start-up (zero-setup development).
 
-    New tables are added automatically; changed columns on non-disposable tables
-    still need a migration (or deleting the dev database).
+    New tables are added automatically; column changes on existing tables go through
+    Alembic (`alembic upgrade head`, see migrations/). On a database created here, run
+    `alembic stamp head` once before the first upgrade.
     """
     from app.data import schema  # noqa: F401  (registers tables on Base.metadata)
 
     async with get_engine().begin() as conn:
         await conn.run_sync(_reset_changed_disposables)
         await conn.run_sync(Base.metadata.create_all)
-        if conn.dialect.name == "sqlite":
-            # The paper ledger is append-only: refuse any UPDATE or DELETE at the database level.
-            for op in ("UPDATE", "DELETE"):
-                await conn.exec_driver_sql(
-                    f"CREATE TRIGGER IF NOT EXISTS ledger_no_{op.lower()} BEFORE {op} ON ledger_entries "
-                    "BEGIN SELECT RAISE(ABORT, 'ledger_entries is append-only'); END")
+        await conn.run_sync(install_ledger_guard)
+
+
+def ledger_guard_sql(dialect: str) -> list[str]:
+    """SQL making the paper ledger append-only at the database level (idempotent):
+    any UPDATE or DELETE on ledger_entries is refused.
+
+    SQLite: BEFORE triggers that RAISE(ABORT). Postgres: one plpgsql trigger function raising
+    an exception, attached BEFORE UPDATE OR DELETE per row and BEFORE TRUNCATE per statement.
+    """
+    if dialect == "sqlite":
+        return [f"CREATE TRIGGER IF NOT EXISTS ledger_no_{op.lower()} BEFORE {op} ON ledger_entries "
+                "BEGIN SELECT RAISE(ABORT, 'ledger_entries is append-only'); END" for op in ("UPDATE", "DELETE")]
+    if dialect == "postgresql":
+        return [
+            "CREATE OR REPLACE FUNCTION ledger_append_only() RETURNS trigger LANGUAGE plpgsql AS $$ "
+            "BEGIN RAISE EXCEPTION 'ledger_entries is append-only'; END $$",
+            "DROP TRIGGER IF EXISTS ledger_no_change ON ledger_entries",
+            "CREATE TRIGGER ledger_no_change BEFORE UPDATE OR DELETE ON ledger_entries "
+            "FOR EACH ROW EXECUTE FUNCTION ledger_append_only()",
+            "DROP TRIGGER IF EXISTS ledger_no_truncate ON ledger_entries",
+            "CREATE TRIGGER ledger_no_truncate BEFORE TRUNCATE ON ledger_entries "
+            "FOR EACH STATEMENT EXECUTE FUNCTION ledger_append_only()",
+        ]
+    return []
+
+
+def install_ledger_guard(conn) -> None:
+    """Apply ledger_guard_sql on a sync connection (used by create_all)."""
+    for stmt in ledger_guard_sql(conn.dialect.name):
+        conn.exec_driver_sql(stmt)
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:

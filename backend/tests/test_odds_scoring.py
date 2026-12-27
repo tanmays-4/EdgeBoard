@@ -221,5 +221,26 @@ async def test_demo_odds_ingest_dedupe_board_and_rescore(sessions):
         out = await picks(s, "football", start, start + timedelta(days=2), demo=True)
         # Only this match has been scored, so the day's eligible count is exactly its eligible rows.
         assert out["counts"]["eligible"] == sum(r.eligible for r in rows)
-        if out["bets"]:
-            assert out["best"]["score"] == max(b["score"] for b in out["bets"] if b["match"]["state"] == "pre")
+        upcoming = [b for b in out["bets"] if b["match"]["state"] == "pre"]
+        if upcoming:     # Best Bet = highest score among picks that have not kicked off yet
+            assert out["best"]["score"] == max(b["score"] for b in upcoming)
+        else:            # the demo clock may already have this match in play
+            assert out["best"] is None and out["safest"] is None
+
+
+def test_events_pair_one_to_one_by_closest_kickoff():
+    from datetime import datetime
+    from types import SimpleNamespace as NS
+
+    from app.data.providers.base import EventOdds
+    from app.odds.service import pair_events
+
+    t = datetime(2026, 12, 28, 15, 0)
+    team = lambda n: NS(name=n)  # noqa: E731
+    m15 = NS(id=1, kickoff_utc=t, home_team=team("Port Calder"), away_team=team("Silverlake"))
+    m16 = NS(id=2, kickoff_utc=t + timedelta(hours=1), home_team=team("Port Calder"), away_team=team("Silverlake"))
+    e16 = EventOdds(home="Port Calder", away="Silverlake", commence_utc=t + timedelta(hours=1), quotes=[])
+    e15 = EventOdds(home="Port Calder", away="Silverlake", commence_utc=t, quotes=[])
+    pairs = pair_events([m15, m16], [e16, e15])
+    assert {(m.id, e.commence_utc) for m, e in pairs} == {(1, t), (2, t + timedelta(hours=1))}
+    assert len(pair_events([m15], [e16, e15])) == 1 and pair_events([m15], [e16, e15])[0][1] is e15

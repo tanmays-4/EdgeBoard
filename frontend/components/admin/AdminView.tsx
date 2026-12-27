@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { api } from "@/lib/api";
+import { setAdminToken } from "@/lib/identity";
 import { timeAgo } from "@/lib/dates";
-import type { AdminJob, AdminProvider, AdminStatus } from "@/lib/types";
+import type { AdminJob, AdminProvider } from "@/lib/types";
 import { useFetch } from "@/lib/useFetch";
 import { Card, Empty, TabSkeleton } from "../match/Card";
 
@@ -32,8 +34,10 @@ function until(iso: string | null): string {
 
 /** Admin / health page: provider status, quota use, fallback chains and job runs. Refreshes every 10 s. */
 export function AdminView() {
-  const { data, error, loading } = useFetch((sig) => api.adminStatus(sig), [], { refreshMs: 10_000 });
+  const [tokenTick, setTokenTick] = useState(0);
+  const { data, error, loading } = useFetch((sig) => api.adminStatus(sig), [tokenTick], { refreshMs: 10_000 });
   if (loading && !data) return <TabSkeleton />;
+  if (error?.startsWith("401")) return <TokenPrompt onSaved={() => setTokenTick((t) => t + 1)} />;
   if (error || !data) return <Card title="System status"><Empty>Couldn’t reach the API ({error}).</Empty></Card>;
   const configured = data.providers.filter((p) => p.configured);
   const down = configured.filter((p) => p.status === "down" || p.status === "degraded");
@@ -204,5 +208,22 @@ function JobRow({ j }: { j: AdminJob }) {
         {j.failures > 0 && <span className="text-live"> ({j.failures}✕)</span>}
       </td>
     </tr>
+  );
+}
+
+/** Shown when the server has ADMIN_TOKEN set. The token is kept in sessionStorage for this tab only. */
+function TokenPrompt({ onSaved }: { onSaved: () => void }) {
+  const [value, setValue] = useState("");
+  return (
+    <Card title="System status">
+      <form className="space-y-3 px-4 py-4" onSubmit={(e) => { e.preventDefault(); setAdminToken(value.trim() || null); onSaved(); }}>
+        <p className="text-[13px] text-muted">This server needs an admin token (ADMIN_TOKEN in the backend .env). It is kept only for this tab.</p>
+        <div className="flex gap-2">
+          <input type="password" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} aria-label="Admin token"
+            className="min-w-0 flex-1 rounded-full border border-line bg-surface px-3 py-1.5 text-[13px]" placeholder="Admin token" />
+          <button type="submit" className="rounded-full bg-accent px-4 py-1.5 text-[13px] font-semibold text-accent-ink">Unlock</button>
+        </div>
+      </form>
+    </Card>
   );
 }

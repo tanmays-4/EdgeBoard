@@ -215,3 +215,87 @@ async def test_wallet_api(sessions):
         assert c.post("/api/wallet/reset", json={"confirm": True}).json()["epoch"] == w["epoch"] + 1
         assert c.get("/api/track-record").json()["honesty_note"].startswith("Small sample")
         assert c.get("/api/parlays").status_code == 200
+
+
+async def test_pick_log_records_every_eligible_pick_and_settles_flat(sessions):
+    from app.data.schema import PickLog
+    from app.wallet import picklog, stats
+
+    async with sessions() as s:
+        await _demo_world(s)
+        eligible = (await s.scalars(select(BetCandidate).where(BetCandidate.eligible.is_(True)))).all()
+        assert eligible
+        mids = {c.match_id for c in eligible}
+        for mid in mids:                       # kick everything off now
+            (await s.get(Match, mid)).kickoff_utc = utcnow() - timedelta(minutes=5)
+        await s.commit()
+        n = await picklog.log_kicked_off(s)
+        assert n == len(eligible)
+        assert await picklog.log_kicked_off(s) == 0          # idempotent
+        rows = (await s.scalars(select(PickLog))).all()
+        assert sum(r.tier == "best" for r in rows) >= 1
+        for mid in mids:
+            m = await s.get(Match, mid)
+            m.state, m.home_score, m.away_score = "post", 2, 1
+        await s.commit()
+        assert await picklog.settle(s) == len(rows)
+        for r in (await s.scalars(select(PickLog))).all():
+            assert r.pl == pytest.approx(picklog.PL[r.result](r.odds), abs=1e-4)
+        rec = await stats.picks_record(s)
+        assert rec["settled"] == len(rows) and rec["money"]["staked"] == len(rows)
+        assert rec["weekly"] and "best" in rec["by_tier"]
+
+
+async def test_each_browser_gets_its_own_wallet(sessions):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    a = {"X-EdgeBoard-User": "11111111-aaaa-4bbb-8ccc-000000000001"}
+    b = {"X-EdgeBoard-User": "22222222-aaaa-4bbb-8ccc-000000000002"}
+    with TestClient(create_app()) as c:
+        wa, wb, shared = c.get("/api/wallet", headers=a).json(), c.get("/api/wallet", headers=b).json(), c.get("/api/wallet").json()
+        assert len({wa["wallet_id"], wb["wallet_id"], shared["wallet_id"]}) == 3
+        assert c.post("/api/wallet/reset", json={"confirm": True}, headers=a).json()["epoch"] == 2
+        assert c.get("/api/wallet", headers=b).json()["epoch"] == 1               # b untouched
+        # Another browser's wallet (even archived) is not readable
+        assert c.get(f"/api/wallet/history?wallet_id={wa['wallet_id']}", headers=b).status_code == 404
+        assert c.get(f"/api/wallet/history?wallet_id={wa['wallet_id']}", headers=a).status_code == 200
+        # A malformed id falls back to the shared default wallet
+        assert c.get("/api/wallet", headers={"X-EdgeBoard-User": "x; drop"}).json()["wallet_id"] == shared["wallet_id"]
+    async with sessions() as s:
+        assert set(await ledger.active_users(s, 14)) == {"me", a["X-EdgeBoard-User"], b["X-EdgeBoard-User"]}
+
+
+async def test_admin_token_guards_admin_endpoints(sessions, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.core import config
+    from app.main import create_app
+
+    with TestClient(create_app()) as c:
+        assert c.get("/api/admin/status").status_code == 200                 # no token configured: open
+    monkeypatch.setenv("ADMIN_TOKEN", "test-admin-token-123")
+    config.get_settings.cache_clear()
+    with TestClient(create_app()) as c:
+        assert c.get("/api/admin/status").status_code == 401
+        assert c.get("/api/admin/status", headers={"X-Admin-Token": "wrong"}).status_code == 401
+        assert c.get("/api/admin/status", headers={"X-Admin-Token": "test-admin-token-123"}).status_code == 200
+        assert c.post("/api/parlays/build").status_code == 401
+        assert "test-admin-token-123" not in c.get("/api/health").text
+
+
+async def test_concurrent_first_requests_open_one_wallet(sessions):
+    import asyncio
+
+    from app.data.schema import Wallet
+
+    async def first_visit():
+        async with sessions() as s:
+            return (await ledger.active_wallet(s, "33333333-aaaa-4bbb-8ccc-000000000003")).id
+
+    ids = await asyncio.gather(*(first_visit() for _ in range(6)))
+    assert len(set(ids)) == 1
+    async with sessions() as s:
+        n = await s.scalar(select(func.count()).select_from(Wallet).where(Wallet.user_id.like("3333%")))
+        assert n == 1

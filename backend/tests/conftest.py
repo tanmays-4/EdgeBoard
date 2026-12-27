@@ -11,7 +11,8 @@ from app.data import registry
 @pytest.fixture(autouse=True)
 def _env(monkeypatch, tmp_path):
     """Isolate every test from the developer's .env and real API keys."""
-    for key in ("API_FOOTBALL_KEY", "API_BASKETBALL_KEY", "ODDS_API_KEY", "CRICAPI_KEY"):
+    for key in ("API_FOOTBALL_KEY", "API_BASKETBALL_KEY", "BALLDONTLIE_API_KEY", "ODDS_API_KEY", "CRICAPI_KEY",
+                "ADMIN_TOKEN"):
         monkeypatch.setenv(key, "")
     monkeypatch.setenv("ENABLE_SCHEDULER", "false")
     monkeypatch.setenv("DEMO_MODE", "auto")

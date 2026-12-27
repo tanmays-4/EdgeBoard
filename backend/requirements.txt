@@ -15,3 +15,4 @@ numpy>=2.0
 scipy>=1.13
 scikit-learn>=1.5        # isotonic calibration
 lightgbm>=4.3            # gradient-boosted 1X2 model (needs libgomp1 in the image)
+alembic>=1.13            # schema migrations (alembic upgrade head)

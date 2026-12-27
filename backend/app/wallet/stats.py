@@ -21,7 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.time import as_aware_utc
-from app.data.schema import PaperBet, PaperBetLeg
+from app.data.schema import PaperBet, PaperBetLeg, PickLog
 
 BUCKETS = [(0.0, 0.5, "<50%"), (0.5, 0.6, "50-60%"), (0.6, 0.7, "60-70%"), (0.7, 0.8, "70-80%"), (0.8, 1.01, "80%+")]
 SMALL_SAMPLE = 500
@@ -124,3 +124,37 @@ async def track_record(s: AsyncSession, *, wallet_ids: list[int] | None = None, 
         "weekly": weekly(bets, by_bet),
         "clv_series": clv_series,
     }
+
+
+async def picks_record(s: AsyncSession, *, sport: str | None = None, tier: str | None = None) -> dict[str, Any]:
+    """Track record of every logged pick at a flat 1 unit (tier: safest / best / eligible)."""
+    q = select(PickLog).where(PickLog.status != "pending")
+    if sport:
+        q = q.where(PickLog.sport == sport)
+    if tier:
+        q = q.where(PickLog.tier == tier)
+    rows = list((await s.scalars(q.order_by(PickLog.settled_at))).all())
+    by = {r.id: [r] for r in rows}   # each pick is its own single leg
+
+    def split(key) -> dict[str, Any]:
+        groups: dict[str, list] = defaultdict(list)
+        for r in rows:
+            groups[key(r) or "unknown"].append(r)
+        return {k: money(v) for k, v in sorted(groups.items())}
+
+    n = len(rows)
+    return {
+        "settled": n,
+        "small_sample": n < SMALL_SAMPLE,
+        "honesty_note": "Small sample: results are mostly variance so far." if n < SMALL_SAMPLE else None,
+        "money": money(rows),
+        "accuracy": accuracy(rows),
+        "by_tier": split(lambda r: r.tier),
+        "by_sport": split(lambda r: r.sport),
+        "by_league": split(lambda r: r.league),
+        "by_market": split(lambda r: r.market),
+        "weekly": weekly(rows, by),
+        "clv_series": [{"t": as_aware_utc(r.settled_at).isoformat(), "clv": r.clv, "tier": r.tier}
+                       for r in rows if r.clv is not None],
+    }
+

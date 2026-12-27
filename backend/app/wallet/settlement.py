@@ -118,10 +118,16 @@ def bet_status(results: list[str], payout: float, stake: float) -> str:
 
 async def _closing(s: AsyncSession, leg: PaperBetLeg, kickoff) -> tuple[float | None, float | None]:
     """(closing best price, closing fair probability) for the leg's outcome."""
-    board = await odds.board(s, leg.match_id, at=kickoff)
+    return await _closing_for(s, leg.match_id, leg.market, leg.selection, leg.line, kickoff)
+
+
+async def _closing_for(s: AsyncSession, match_id: int, market: str, selection: str, line: float | None,
+                       kickoff) -> tuple[float | None, float | None]:
+    """Closing price and fair probability of one outcome: the last snapshot before kick-off."""
+    board = await odds.board(s, match_id, at=kickoff)
     if not board.quotes:
         return None, None
-    key = (leg.market, leg.selection, leg.line)
+    key = (market, selection, line)
     best = board.best_prices().get(key)
     fair = board.market_probs().get(key)
     return (best[0] if best else None), (fair["p"] if fair else None)

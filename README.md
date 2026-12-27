@@ -61,7 +61,9 @@ Every setting comes from environment variables or `.env` (see [.env.example](.en
 | `CRICAPI_KEY` | [CricketData.org](https://cricketdata.org/) fixtures and live scores |
 | `ODDS_API_KEY` | [The Odds API](https://the-odds-api.com/): pre-match and in-play prices from many bookmakers incl. Pinnacle |
 | `DEMO_MODE` | `auto` (default): demo data only for sports with no configured provider. `on`: always demo. `off`: never. |
-| `DATABASE_URL` | SQLite by default; set `postgresql+asyncpg://…` for Postgres |
+| `DATABASE_URL` | SQLite by default; set `postgresql+asyncpg://…` for Postgres (see [Database and migrations](#database-and-migrations)) |
+| `ADMIN_TOKEN` | Optional. When set, the Status page (`/api/admin/status`) and "build parlays now" need this token (header `X-Admin-Token`; the Status page asks for it once per tab). Unset: open, fine for local use. |
+| `WALLET_ACTIVE_DAYS` | The agent bets for wallets whose browser was seen in this many days (default 14) |
 
 ### Demo mode
 
@@ -161,10 +163,11 @@ python -m app.models.backtest --leagues E0 SP1 D1 I1 F1 --test-seasons 5 --bets 
 All money here is virtual paper units (P). Nothing connects to real money, a bank or a betting account, and there are no deposit endpoints.
 
 - **Wallet.** Starts at P500.
-  - **Ledger.** Every movement is an append-only `ledger_entries` row; SQLite triggers reject UPDATE and DELETE.
+  - **One wallet per browser.** The browser creates a random id once (kept in localStorage) and sends it as `X-EdgeBoard-User`; each id gets its own P500 wallet, bet history and agent runs. It is not a login: clearing site data starts a new wallet, and anyone holding the id sees that paper wallet. Requests without an id (curl, scripts) share the default wallet.
+  - **Ledger.** Every movement is an append-only `ledger_entries` row; database triggers (SQLite and Postgres) reject UPDATE and DELETE.
   - **Balances.** The balance is always computed from the ledger: available = sum of entries, exposure = pending stakes, balance = available + exposure.
   - **Reset.** "Reset wallet" asks for confirmation, then archives the old wallet (kept with its history) and opens a new one.
-- **Agent.** Runs every 2 hours, plus 60 and 15 minutes before kick-off of matches with an eligible bet, or on demand with "Run agent now".
+- **Agent.** Runs for every wallet seen recently, every 2 hours, plus 60 and 15 minutes before kick-off of matches with an eligible bet, or on demand with "Run agent now".
   - **What it bets.** It re-scores matches against current odds first. Singles are eligible bets with a score of at least 55. Parlays are the current Safe, Medium and Risky builds.
   - **Staking.** Singles use quarter Kelly on `p − σ`, capped at 5% of bankroll. Parlays use fixed stakes of 2%, 1% and 0.5%.
   - **Guards.** Total pending stakes never exceed 25% of bankroll. One bet per market per match, so it never backs both sides. No bets after kick-off. Stakes below P1 are skipped.
@@ -173,7 +176,8 @@ All money here is virtual paper units (P). Nothing connects to real money, a ban
 - **Settlement.** Runs every 10 minutes at the odds taken: win, loss, push, and half-win/half-loss on split handicaps and quarter totals. Football 1X2 settles on the 90-minute score when the provider reports it. A postponed match voids its legs, and a parlay is recalculated without a void leg. Closing odds and CLV (`odds × p_close_fair − 1`) are recorded per leg.
 - **Parlays.** Built Friday at 18:00 IST for the weekend, with one leg per match and thresholds in [config/wallet.toml](backend/config/wallet.toml). The engine picks the most likely combination that keeps a positive combined conservative edge; maximising EV instead stacks absurd longshots. Each parlay shows combined p, odds and EV, plus a variance warning.
 - **Wallet page.** Balance cards, a bankroll chart with win/loss markers, the running peak and drawdown shading, a filterable bet history with a details panel (explanation and every leg's result and CLV), and the accuracy panel.
-- **Track Record page.** ROI, hit rate, Brier score, log loss, calibration, hit rate by probability bucket, weekly Brier, log-loss and CLV trends, and breakdowns by tier, sport, league and market. Under 500 settled bets it shows the line "Small sample: results are mostly variance so far."
+- **Pick log.** The agent stakes only some eligible picks (score ≥ 55, exposure caps), so the wallet alone cannot say how the model's picks do. At kick-off every eligible pick is copied to `pick_log` with its odds, bookmaker and odds timestamp, and the day's Best Bet (highest score) and Safest Bet (highest p) are flagged. Logged picks settle with the same rules at a flat 1 unit, with closing odds and CLV.
+- **Track Record page.** ROI, hit rate, Brier score, log loss, calibration, hit rate by probability bucket, weekly Brier, log-loss and CLV trends, and breakdowns by tier, sport, league and market, for all wallets, this browser's wallet, or every logged pick. Under 500 settled bets it shows the line "Small sample: results are mostly variance so far."
 
 ## Basketball model (step 6)
 
@@ -187,7 +191,7 @@ All money here is virtual paper units (P). Nothing connects to real money, a ban
 
 - **Simulation.** A vectorised ball-by-ball Monte Carlo of 10,000 matches (about 0.3 s).
 - **Ball outcomes.** Each legal ball ends in 0, 1, 2, 3, 4, 6 or a wicket. Probabilities depend on innings, phase (powerplay, middle, death) and wickets down, plus an extras rate.
-- **Adjustments.** Outcomes are tilted for batting and bowling strength, venue, and chase pressure (required rate vs par). The batting order follows the toss when the provider reports it; otherwise both orders are simulated.
+- **Adjustments.** Outcomes are tilted for batting and bowling strength, venue, and chase pressure (required rate vs par). A chase that falls behind the rate takes more risk (more boundaries and more wickets); one that is ahead plays normally. An earlier "play safe when ahead" term made simulated chases track the target so closely that 4.4% of matches tied, against 1.3% in the IPL (16 of 1,234 Cricsheet results). The calibrated pressure gives about 1.4%. The batting order follows the toss when the provider reports it; otherwise both orders are simulated.
 - **Outputs.** P(win), win probability conditional on batting order, first-innings total distributions (mean, 10th to 90th percentile, histogram), and live re-simulation from the current state.
 - **Data.** Tables are fitted from Cricsheet ball-by-ball data: `python -m app.models.cricsheet --file ipl_json.zip`. That ingest read 1,243 IPL matches, 19 teams and 41 venues. Toss winners chose to field 66.5% of the time and won 51.6% of matches. Demo matches use built-in T20 priors.
 - **Honest evaluation.** Out of sample (fitted before 2024, tested on 213 IPL matches from 2024 on), lightly shrunk team ratings did slightly worse than a coin flip (log loss 0.702). The default heavy shrinkage matches the coin flip (0.693) with 54% accuracy: team strength carries little signal in T20 franchise cricket. The EV_low gate therefore rarely lets a cricket bet through, which is the right outcome. Run `python -m app.models.cricsheet --file ipl_json.zip --evaluate 2024-01-01` to reproduce.
@@ -274,8 +278,8 @@ The frontend merges these updates into the list in place and briefly highlights 
 | `GET /api/matches/{id}/odds/history?market=&line=` | Line movement from the snapshots |
 | `GET /api/wallet` · `/wallet/history` · `/wallet/bets` · `/wallet/bets/{id}` | Paper wallet state, bankroll series, bet history, bet detail |
 | `POST /api/wallet/agent/run` · `/wallet/resume` · `/wallet/reset` (`{"confirm": true}`) | Run the agent, resume after a stop-loss, archive and reset |
-| `GET /api/parlays` · `POST /api/parlays/build` | Weekend parlays |
-| `GET /api/track-record?scope=&sport=&tier=` | ROI, hit rate, Brier, calibration, CLV, breakdowns |
+| `GET /api/parlays` · `POST /api/parlays/build` | Weekend parlays (building needs `X-Admin-Token` when `ADMIN_TOKEN` is set) |
+| `GET /api/track-record?scope=all\|current\|picks&sport=&tier=` | ROI, hit rate, Brier, calibration, CLV, breakdowns (`picks`: every logged pick at 1 unit) |
 | `GET /api/competitions?sport=` · `/competitions/{id}` · `/teams/{id}` | Leagues & teams |
 | `WS /ws/live` | `snapshot` on connect, `update` batches of changed matches, `events` when a live timeline changes |
 | `WS /ws/odds/{id}` | The match's board and candidates whenever its prices or scores change |
@@ -295,11 +299,26 @@ Articles come from public RSS feeds (BBC Sport, ESPN, ESPNcricinfo) and from Goo
 
 Each article stores its source, timestamp and a short summary; the full piece opens on the publisher's site. Feeds refresh every 15 minutes, with one extra team-news pass 90 minutes before each kick-off. Demo teams are fictional, so they have no news. Tagging is rule-based, so expect some false positives; the keyword lists are in the config file.
 
+## Database and migrations
+
+SQLite needs no setup: missing tables are created at start-up. Schema changes to existing tables go through Alembic (from `backend/`):
+
+```bash
+alembic upgrade head
+```
+
+The baseline migration (`migrations/versions/0001_baseline.py`) creates every table plus the append-only ledger triggers. On a database the app already created, run `alembic stamp head` once first. The URL comes from `DATABASE_URL`; it is never written to `alembic.ini`.
+
+For Postgres, set `DATABASE_URL=postgresql+asyncpg://user:pass@host/edgeboard` and run `alembic upgrade head`. The ledger is protected by a plpgsql trigger that refuses UPDATE, DELETE and TRUNCATE on `ledger_entries`. The Postgres SQL is checked offline (`alembic upgrade head --sql`) but has not been run against a live Postgres server in this build.
+
 ## Tests
 
 ```bash
 cd backend && pytest
+cd frontend && npm run lint && npm test
 ```
+
+The frontend has ESLint (Next core-web-vitals + TypeScript, zero warnings) and Vitest unit tests for the date, formatting and browser-id helpers.
 
 Step 1 covers:
 
@@ -369,8 +388,12 @@ Steps 4–8 add:
 - the basketball rating fit (recovering the simulated truth), spread/total settlement grids, in-play and clock parsing
 - the cricket tables, score parsing, strength response, live chase conditioning and Cricsheet fitting
 - the Leagues & teams endpoints
+- the pick log (logging at kick-off, idempotence, flat-unit settlement, track record)
+- per-browser wallets (isolation, no cross-browser reads, malformed ids) and the admin token
+- the Alembic baseline (no drift from the models, ledger triggers, downgrade)
+- one-to-one pairing of odds events to fixtures when the same teams meet twice in a few hours
 
-140 tests in total.
+147 backend tests and 8 frontend unit tests in total.
 
 ## Data sources and licensing
 

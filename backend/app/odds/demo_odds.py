@@ -49,11 +49,18 @@ def _price(probs: list[float], margin: float, noise: float, rng: random.Random) 
     return [round(max(1.01, 1 / ((x / tot) * (1 + margin))), 2) for x in noisy]
 
 
+def _shrink(hours_to_kick: float, now) -> float:
+    """Noise scale: books sharpen towards kick-off, noise x clip(h / 48, 0.35, 1). h is measured
+    from the start of the current 2-hour price bucket, so prices are constant within a bucket."""
+    h = hours_to_kick + (now.timestamp() % 7200) / 3600
+    return min(1.0, max(0.35, h / 48))
+
+
 def demo_quotes(match_key: str, home: str, away: str, hours_to_kick: float) -> list[OddsQuote]:
     m = true_matrix(home, away)
     now = utcnow()
     bucket = int(now.timestamp() // 7200)
-    shrink = min(1.0, max(0.35, hours_to_kick / 48))
+    shrink = _shrink(hours_to_kick, now)
     i, j = np.indices(m.shape)
     p1x2 = [float(m[i > j].sum()), float(np.trace(m)), float(m[i < j].sum())]
     tv, tp = _distribution(m, "total")
@@ -90,7 +97,7 @@ def demo_basketball_quotes(match_key: str, home: str, away: str, hours_to_kick: 
     mu, mt = bb.demo_expect(home, away)
     now = utcnow()
     bucket = int(now.timestamp() // 7200)
-    shrink = min(1.0, max(0.35, hours_to_kick / 48))
+    shrink = _shrink(hours_to_kick, now)
     main = round(-mu * 2) / 2
     tot = round(mt * 2) / 2
     quotes: list[OddsQuote] = []

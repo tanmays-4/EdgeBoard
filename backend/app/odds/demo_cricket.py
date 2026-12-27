@@ -22,12 +22,12 @@ def _true_p(home: str, away: str) -> float:
 
 
 def demo_cricket_quotes(match_key: str, home: str, away: str, hours_to_kick: float) -> list[OddsQuote]:
-    from app.odds.demo_odds import BOOKS, _price
+    from app.odds.demo_odds import BOOKS, _price, _shrink
 
     p = _true_p(home, away)
     now = utcnow()
     bucket = int(now.timestamp() // 7200)
-    shrink = min(1.0, max(0.35, hours_to_kick / 48))
+    shrink = _shrink(hours_to_kick, now)
     quotes = []
     for book, (margin, noise) in BOOKS.items():
         rng = random.Random(f"demo-cr-odds|{match_key}|{book}|{bucket}")

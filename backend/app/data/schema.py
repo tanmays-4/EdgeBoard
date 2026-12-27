@@ -20,11 +20,13 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
 )
+from sqlalchemy import text as sql_text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
@@ -374,9 +376,14 @@ class Wallet(Base):
     """
 
     __tablename__ = "wallets"
+    # At most one open (non-archived) wallet per user, even under concurrent first requests.
+    __table_args__ = (Index("uq_wallet_open", "user_id", unique=True, sqlite_where=sql_text("archived_at IS NULL"),
+                            postgresql_where=sql_text("archived_at IS NULL")),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    # Anonymous per-browser id (X-EdgeBoard-User header), or "me" when none is sent.
     user_id: Mapped[str] = mapped_column(String(40), index=True, default="me")
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime)
     epoch: Mapped[int] = mapped_column(Integer, default=1)
     starting_balance: Mapped[float] = mapped_column(default=500.0)
     peak_bankroll: Mapped[float] = mapped_column(default=500.0)
@@ -523,3 +530,44 @@ class BasketballGame(Base):
     home_pts: Mapped[int] = mapped_column(Integer)
     away_pts: Mapped[int] = mapped_column(Integer)
     odds: Mapped[dict] = mapped_column(JSON, default=dict)            # optional closing moneyline/spread/total
+
+
+class PickLog(Base):
+    """Every eligible pick, logged at kick-off with the odds and timestamp it had (the model's
+    own record, independent of whether the agent staked it). Settled at a flat 1 unit.
+
+    Columns mirror PaperBet where the track-record statistics need them (stake, status, pl,
+    odds, clv, tier, kind, market, sport, league, settled_at)."""
+
+    __tablename__ = "pick_log"
+    __table_args__ = (UniqueConstraint("match_id", "market", "selection", "line", name="uq_pick"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), index=True)
+    sport: Mapped[str] = mapped_column(String(16), index=True)
+    league: Mapped[str | None] = mapped_column(String(160))
+    market: Mapped[str] = mapped_column(String(12))
+    selection: Mapped[str] = mapped_column(String(8))
+    line: Mapped[float | None] = mapped_column()
+    label: Mapped[str] = mapped_column(String(160))
+    tier: Mapped[str] = mapped_column(String(10), default="eligible")   # safest | best | eligible
+    kind: Mapped[str] = mapped_column(String(8), default="single")   # always one leg
+    odds: Mapped[float] = mapped_column()
+    bookmaker: Mapped[str] = mapped_column(String(48))
+    odds_at: Mapped[datetime | None] = mapped_column(DateTime)
+    p: Mapped[float] = mapped_column()
+    sigma: Mapped[float] = mapped_column()
+    ev: Mapped[float] = mapped_column()
+    ev_low: Mapped[float] = mapped_column()
+    score: Mapped[float] = mapped_column()
+    stake: Mapped[float] = mapped_column(default=1.0)
+    kickoff: Mapped[datetime] = mapped_column(DateTime)
+    logged_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    status: Mapped[str] = mapped_column(String(10), default="pending", index=True)   # leg result
+    result: Mapped[str] = mapped_column(String(10), default="pending")
+    pl: Mapped[float | None] = mapped_column()
+    payout: Mapped[float | None] = mapped_column()
+    closing_odds: Mapped[float | None] = mapped_column()
+    closing_fair_p: Mapped[float | None] = mapped_column()
+    clv: Mapped[float | None] = mapped_column()
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime, index=True)

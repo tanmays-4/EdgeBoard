@@ -1,14 +1,15 @@
+import { identityHeaders } from "./identity";
 import type { AdminStatus, Bet, Competition, Match, StandingRow, Team, OddsHistory, Parlay, Picks, PredictionResponse, TrackRecord, WalletState, H2H, MatchCentre, MatchDetail, MatchList, News, Sport, Table } from "./types";
 
 /** Same-origin API calls; next.config.mjs proxies /api/* to FastAPI. */
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(path, { signal, cache: "no-store" });
+  const res = await fetch(path, { signal, cache: "no-store", headers: identityHeaders() });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
   return (await res.json()) as T;
 }
 
 async function postJson<T>(path: string, body: unknown = {}): Promise<T> {
-  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", ...identityHeaders() }, body: JSON.stringify(body) });
   if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
   return (await res.json()) as T;
 }

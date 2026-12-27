@@ -19,9 +19,14 @@ Derived numbers (never stored):
 
 from __future__ import annotations
 
+import asyncio
+import zlib
+from datetime import timedelta
+
 from typing import Any
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.time import as_aware_utc, utcnow
@@ -32,20 +37,57 @@ PAYOUT_KIND = {"won": "bet_won", "lost": "bet_lost", "void": "bet_void", "half_w
                "half_lost": "bet_half_lost", "partial": "bet_partial"}
 
 
+async def touch(s: AsyncSession, w: Wallet) -> None:
+    """Record that the wallet's browser was seen (at most one write per hour)."""
+    now = utcnow()
+    if w.last_seen_at is None or now - w.last_seen_at > timedelta(hours=1):
+        w.last_seen_at = now
+        await s.commit()
+
+
+async def active_users(s: AsyncSession, days: int) -> list[str]:
+    """Owners of non-archived wallets seen in the last `days` days (plus the default "me")."""
+    since = utcnow() - timedelta(days=days)
+    rows = (await s.scalars(select(Wallet.user_id).where(
+        Wallet.archived_at.is_(None), (Wallet.user_id == "me") | (Wallet.last_seen_at >= since)))).all()
+    return sorted(set(rows))
+
+
+# Wallet creation is serialised per user (a small pool of locks keyed by a hash of the id) so the
+# several requests a new browser fires at once do not each open a wallet. The partial unique
+# index uq_wallet_open is the backstop across processes.
+_CREATE_LOCKS = [asyncio.Lock() for _ in range(32)]
+
+
+async def _open_wallet(s: AsyncSession, user: str) -> Wallet | None:
+    return await s.scalar(select(Wallet).where(Wallet.user_id == user, Wallet.archived_at.is_(None))
+                          .order_by(Wallet.id.desc()).limit(1))
+
+
 async def active_wallet(s: AsyncSession, user: str = "me") -> Wallet:
     """The user's current (non-archived) wallet, created with the starting deposit if none exists."""
-    w = await s.scalar(select(Wallet).where(Wallet.user_id == user, Wallet.archived_at.is_(None))
-                       .order_by(Wallet.id.desc()).limit(1))
+    w = await _open_wallet(s, user)
     if w is not None:
         return w
-    last_epoch = await s.scalar(select(func.max(Wallet.epoch)).where(Wallet.user_id == user)) or 0
-    start = float(wallet_config()["wallet"]["starting_balance"])
-    w = Wallet(user_id=user, epoch=last_epoch + 1, starting_balance=start, peak_bankroll=start)
-    s.add(w)
-    await s.flush()
-    s.add(LedgerEntry(wallet_id=w.id, kind="deposit_initial", amount=start, note="Paper bankroll (virtual P)"))
-    await s.commit()
-    return w
+    async with _CREATE_LOCKS[zlib.crc32(user.encode()) % len(_CREATE_LOCKS)]:
+        await s.commit()                         # end the read snapshot: see wallets created meanwhile
+        w = await _open_wallet(s, user)
+        if w is not None:
+            return w
+        last_epoch = await s.scalar(select(func.max(Wallet.epoch)).where(Wallet.user_id == user)) or 0
+        start = float(wallet_config()["wallet"]["starting_balance"])
+        w = Wallet(user_id=user, epoch=last_epoch + 1, starting_balance=start, peak_bankroll=start,
+                   last_seen_at=utcnow())
+        s.add(w)
+        try:
+            await s.flush()
+            s.add(LedgerEntry(wallet_id=w.id, kind="deposit_initial", amount=start, note="Paper bankroll (virtual P)"))
+            await s.commit()
+        except IntegrityError:                   # another process opened it first
+            await s.rollback()
+            w = await _open_wallet(s, user)
+            assert w is not None
+        return w
 
 
 async def append(s: AsyncSession, w: Wallet, kind: str, amount: float, *, bet_id: int | None = None,

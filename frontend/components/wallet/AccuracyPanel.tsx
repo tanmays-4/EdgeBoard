@@ -3,7 +3,7 @@ import { Card, Empty } from "../match/Card";
 import { pct, signedPct } from "../picks/format";
 import { CalibrationChart, TrendChart } from "./Charts";
 
-const TIER_LABEL: Record<string, string> = { single: "Singles", safe: "Safe parlays", medium: "Medium parlays", risky: "Risky parlays" };
+const TIER_LABEL: Record<string, string> = { single: "Singles", safe: "Safe parlays", medium: "Medium parlays", risky: "Risky parlays", best: "Best Bet of the day", safest: "Safest Bet of the day", eligible: "Other eligible picks" };
 
 /** Prediction accuracy panel (Wallet + Track Record): buckets, calibration, trends, CLV, breakdowns. */
 export function AccuracyPanel({ tr }: { tr: TrackRecord }) {
@@ -63,7 +63,7 @@ export function AccuracyPanel({ tr }: { tr: TrackRecord }) {
         </Card>
       </div>
       <div className="grid gap-3 md:grid-cols-2">
-        <Breakdown title="Singles vs parlay tiers" data={tr.by_tier} label={(k) => TIER_LABEL[k] ?? k} />
+        <Breakdown title="By tier" data={tr.by_tier} label={(k) => TIER_LABEL[k] ?? k} />
         <Breakdown title="By sport" data={tr.by_sport} label={(k) => k[0].toUpperCase() + k.slice(1)} />
         <Breakdown title="By market" data={tr.by_market} label={(k) => ({ "1x2": "Match result", totals: "Goals / totals", ah: "Asian handicap", btts: "Both teams score", parlay: "Parlays", ml: "Moneyline", spread: "Spread" } as Record<string, string>)[k] ?? k} />
         <Breakdown title="By league" data={tr.by_league} label={(k) => k} />

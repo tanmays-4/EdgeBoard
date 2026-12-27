@@ -49,6 +49,13 @@ class Settings(BaseSettings):
     odds_api_key: SecretStr | None = None
     cricapi_key: SecretStr | None = None
 
+    # --- admin ----------------------------------------------------------------
+    # When set, /api/admin/* and the global "build parlays now" action need the header
+    # X-Admin-Token with this value. Unset: open (fine for a single-user local setup).
+    admin_token: SecretStr | None = None
+    # Wallets whose browser has not been seen for this many days are skipped by the agent.
+    wallet_active_days: int = 14
+
     # --- date window ----------------------------------------------------------
     # Days around "today" kept in sync for the date strip (yesterday .. +7).
     # Provider limits, fallback order and job cadence live in config/providers.yaml.
@@ -56,7 +63,7 @@ class Settings(BaseSettings):
     sync_days_ahead: int = 7
 
     @field_validator(
-        "api_football_key", "api_basketball_key", "balldontlie_api_key", "odds_api_key", "cricapi_key",
+        "api_football_key", "api_basketball_key", "balldontlie_api_key", "odds_api_key", "cricapi_key", "admin_token",
         mode="before",
     )
     @classmethod

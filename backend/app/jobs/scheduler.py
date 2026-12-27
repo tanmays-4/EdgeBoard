@@ -13,7 +13,8 @@
 * odds_live        every 60 s: in-play odds for live matches.
 * value_refresh    every 5 min: rescore upcoming matches whose prediction was invalidated
                    (new lineups / injuries) or that have no candidates yet.
-* settlement       every 10 min: settle paper bets on finished matches (closing odds, CLV).
+* settlement       every 10 min: log every eligible pick of matches that kicked off (pick log),
+                   settle paper bets and logged picks on finished matches (closing odds, CLV).
 * agent            every 2 h: the paper-betting agent (config/wallet.toml rules).
 * agent_prekickoff every 5 min: extra agent runs 60 and 15 min before kick-off of matches
                    with an eligible bet (lineups are usually confirmed by then).
@@ -317,13 +318,16 @@ async def ensure_models() -> None:
 @tracked("settlement")
 async def settlement_job() -> str:
     """Settle paper bets whose matches have finished (or been called off)."""
+    from app.wallet import picklog
     from app.wallet.settlement import settle_pending
 
     async with session_factory()() as s:
+        logged = await picklog.log_kicked_off(s)
         settled = await settle_pending(s)
-    if settled:
-        await broadcast_picks({"type": "bets_settled", "n": len(settled)})
-    return f"{len(settled)} bets settled"
+        picks_settled = await picklog.settle(s)
+    if settled or picks_settled:
+        await broadcast_picks({"type": "bets_settled", "n": len(settled) + picks_settled})
+    return f"{len(settled)} bets settled · {logged} picks logged · {picks_settled} picks settled"
 
 
 @tracked("agent")
@@ -331,11 +335,18 @@ async def agent_job(trigger: str = "schedule") -> str:
     """One run of the paper-betting agent."""
     from app.wallet import agent
 
+    from app.wallet import ledger
+
     async with session_factory()() as s:
-        out = await agent.run(s, trigger=trigger)
-    if out.get("placed"):
-        await broadcast_picks({"type": "agent_run", "placed": len(out["placed"])})
-    return "paused: " + out["paused"] if out.get("paused") else f"{len(out['placed'])} bets placed ({trigger})"
+        users = await ledger.active_users(s, get_settings().wallet_active_days)
+        placed, paused = 0, 0
+        for user in users:                       # one pass per wallet seen recently
+            out = await agent.run(s, trigger=trigger, user=user)
+            placed += len(out.get("placed") or [])
+            paused += bool(out.get("paused"))
+    if placed:
+        await broadcast_picks({"type": "agent_run", "placed": placed})
+    return f"{placed} bets placed over {len(users)} wallets ({trigger})" + (f" · {paused} paused" if paused else "")
 
 
 _prekick_agent: set[tuple[int, int]] = set()

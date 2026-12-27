@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.identity import require_admin
 from app.api.realtime import hub
 from app.core.config import get_settings
 from app.core.db import get_session
@@ -46,7 +47,7 @@ async def health() -> dict:
     }
 
 
-@router.get("/admin/status")
+@router.get("/admin/status", dependencies=[Depends(require_admin)])
 async def admin_status(request: Request, s: AsyncSession = Depends(get_session)) -> dict:
     """Provider status (breaker, error rate, quota), fallback chains, and every job's last run."""
     reg = get_registry()

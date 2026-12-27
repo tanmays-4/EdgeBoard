@@ -17,7 +17,10 @@ For the batting side B against bowling side F at venue V, the probabilities are 
     wicket multiplier  k = bat_w(B) * bowl_w(F)
     p4, p6 *= r ;  p1, p2, p3 *= sqrt(r) ;  pW *= k ;  the dot-ball share absorbs the change.
 In a chase, pressure changes behaviour: with a required rate RRR against the par rate for
-the balls left, a = clip((RRR - par) / par, -0.3, 0.6) and r *= (1 + 0.5a), k *= (1 + 0.8a).
+the balls left, a = clip((RRR - par) / par, 0, 0.6) and r *= (1 + 0.15a), k *= (1 + 0.4a). Only falling
+behind changes behaviour (a >= 0): a symmetric "play safe when ahead" term made every chase
+track the target so closely that 4.4% of simulated matches tied, against 1.3% in the IPL
+(16 of 1,234 Cricsheet results). These strengths give about 1.4% for mixed-strength matches.
 The batting order follows the toss when known; otherwise half the simulations have each
 team batting first. A tie counts half a win for each side (super over ~ coin flip).
 
@@ -123,8 +126,8 @@ def simulate_innings(model: CricketModel, rng: np.random.Generator, n: int, inni
             left = total_balls - b
             need = np.maximum(target[idx] - runs[idx], 0)
             par = model.tables[1, phase, 0] @ RUNS + model.p_extra
-            a = np.clip((need / left - par) / par, -0.3, 0.6)
-            rr, kk = rr * (1 + 0.5 * a), kk * (1 + 0.8 * a)
+            a = np.clip((need / left - par) / par, 0.0, 0.6)
+            rr, kk = rr * (1 + 0.15 * a), kk * (1 + 0.4 * a)
         bucket = np.minimum(wkts[idx] // 3, 2)
         for bk in range(3):
             sel = bucket == bk

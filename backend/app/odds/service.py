@@ -66,13 +66,27 @@ async def match_events(s: AsyncSession, sport: Sport, events: list[EventOdds], d
     hi = max(e.commence_utc for e in events) + timedelta(hours=2)
     matches = (await s.scalars(select(Match).where(
         Match.sport == sport, Match.is_demo.is_(demo), Match.kickoff_utc >= lo, Match.kickoff_utc <= hi))).unique().all()
-    out = []
-    for ev in events:
+    return pair_events(matches, events)
+
+
+def pair_events(matches, events: list[EventOdds], window_s: float = 5400) -> list[tuple[Match, EventOdds]]:
+    """One-to-one pairing, closest kick-off first: among (match, event) pairs whose names match
+    and whose kick-offs are within the window, take them in order of |kick-off gap| and skip any
+    match or event already used. The same two teams can meet twice in a few hours (cup ties,
+    a rearranged fixture); first-fit would let both feeds write to one match, alternating prices."""
+    cands = []
+    for ei, ev in enumerate(events):
         for m in matches:
-            if abs((m.kickoff_utc - ev.commence_utc).total_seconds()) <= 5400 and \
-                    names_match(m.home_team.name, ev.home) and names_match(m.away_team.name, ev.away):
-                out.append((m, ev))
-                break
+            gap = abs((m.kickoff_utc - ev.commence_utc).total_seconds())
+            if gap <= window_s and names_match(m.home_team.name, ev.home) and names_match(m.away_team.name, ev.away):
+                cands.append((gap, ei, m.id, m))
+    out, used_m, used_e = [], set(), set()
+    for _gap, ei, mid, m in sorted(cands, key=lambda c: (c[0], c[1], c[2])):
+        if ei in used_e or mid in used_m:
+            continue
+        used_e.add(ei)
+        used_m.add(mid)
+        out.append((m, events[ei]))
     return out
 
 
